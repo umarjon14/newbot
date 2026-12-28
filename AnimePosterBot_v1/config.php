@@ -1,6 +1,6 @@
 <?php
 // Bot tokenini BotFather bergan token bilan almashtiring.
-define('BOT_TOKEN', 'PASTE_YOUR_BOT_TOKEN_HERE');
+define('BOT_TOKEN', getenv('BOT_TOKEN') ?: '');
 define('API_URL', 'https://api.telegram.org/bot' . BOT_TOKEN . '/');
 define('BOT_DIR', __DIR__);
 define('STORAGE_DIR', BOT_DIR . '/storage');
