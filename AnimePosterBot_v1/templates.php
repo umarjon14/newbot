@@ -9,7 +9,11 @@ function getTemplateKeyboard() {
         array('minimal','◻️ Minimal Pro'),
         array('vintage','🎞 Vintage'),
         array('action','🔥 Action Impact'),
-        array('magazine','📰 Magazine')
+        array('magazine','📰 Magazine'),
+        array('cinematic','🎬 Cinematic Split'),
+        array('editorial','🖋 Editorial Frame'),
+        array('aurora','🌅 Aurora Glass'),
+        array('midnight','🌙 Midnight Card')
     );
     $rows = array(); $row = array();
     foreach ($items as $item) {
