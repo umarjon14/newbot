@@ -32,6 +32,40 @@ function pCover($im, $source, $x, $y, $w, $h, $focus = 0.5) {
     imagedestroy($tmp);
 }
 
+function pCoverSmart($im, $source, $x, $y, $w, $h, $focus = 0.5) {
+    $sw = imagesx($source); $sh = imagesy($source);
+    $sourceRatio = $sw / $sh;
+    $targetRatio = $w / $h;
+    $ratioDiff = abs($sourceRatio - $targetRatio) / $targetRatio;
+
+    if ($ratioDiff < 0.14) {
+        pCover($im, $source, $x, $y, $w, $h, $focus);
+        return;
+    }
+
+    $bgScale = max($w / $sw, $h / $sh);
+    $bgW = (int)ceil($sw * $bgScale); $bgH = (int)ceil($sh * $bgScale);
+    $bg = imagecreatetruecolor($bgW, $bgH);
+    imagecopyresampled($bg, $source, 0, 0, 0, 0, $bgW, $bgH, $sw, $sh);
+    if (function_exists('imagefilter')) imagefilter($bg, IMG_FILTER_GAUSSIAN_BLUR);
+    $bgX = max(0, (int)(($bgW - $w) * $focus));
+    $bgY = max(0, (int)(($bgH - $h) / 2));
+    imagecopy($im, $bg, $x, $y, $bgX, $bgY, $w, $h);
+    imagedestroy($bg);
+
+    $overlay = imagecolorallocatealpha($im, 12, 12, 20, 42);
+    imagefilledrectangle($im, $x, $y, $x + $w - 1, $y + $h - 1, $overlay);
+
+    $fitScale = min($w / $sw, $h / $sh);
+    $fitW = (int)round($sw * $fitScale); $fitH = (int)round($sh * $fitScale);
+    $fitX = $x + (int)(($w - $fitW) / 2); $fitY = $y + (int)(($h - $fitH) / 2);
+    $fit = imagecreatetruecolor($fitW, $fitH);
+    imagealphablending($fit, true);
+    imagecopyresampled($fit, $source, 0, 0, 0, 0, $fitW, $fitH, $sw, $sh);
+    imagecopy($im, $fit, $fitX, $fitY, 0, 0, $fitW, $fitH);
+    imagedestroy($fit);
+}
+
 function pGradient($im, $x, $y, $w, $h, $from, $to, $horizontal = false) {
     for ($i = 0; $i < ($horizontal ? $w : $h); $i++) {
         $t = ($horizontal ? $w : $h) > 1 ? $i / (($horizontal ? $w : $h) - 1) : 0;
@@ -46,6 +80,39 @@ function pGradient($im, $x, $y, $w, $h, $from, $to, $horizontal = false) {
 
 function pFrame($im, $color, $thick = 3, $inset = 24) {
     for ($i=0; $i<$thick; $i++) imagerectangle($im, $inset+$i, $inset+$i, 1280-$inset-$i, 720-$inset-$i, $color);
+}
+
+function pApplyWatermark($im, $settings) {
+    if (!is_array($settings) || empty($settings['enabled'])) return;
+    $text = trim((string)$settings['text']);
+    if ($text === '') return;
+    $style = isset($settings['style']) ? $settings['style'] : 'diagonal';
+    $position = isset($settings['position']) ? $settings['position'] : 'center';
+    $opacity = max(8, min(70, (int)(isset($settings['opacity']) ? $settings['opacity'] : 28)));
+    $alpha = (int)(127 - ($opacity * 127 / 100));
+    $color = imagecolorallocatealpha($im, 255, 255, 255, $alpha);
+    $size = 24;
+
+    if ($style === 'diagonal') {
+        $box = imagettfbbox($size, 0, FONT_BOLD, $text);
+        $textW = abs($box[2] - $box[0]); $textH = abs($box[1] - $box[7]);
+        $tileW = max(220, $textW + 180); $tileH = max(150, $textH + 130);
+        for ($y = -$tileH; $y < 720 + $tileH; $y += $tileH) {
+            for ($x = -$tileW; $x < 1280 + $tileW; $x += $tileW) {
+                imagettftext($im, $size, -28, $x, $y + $tileH, $color, FONT_BOLD, $text);
+            }
+        }
+        return;
+    }
+
+    $size = $style === 'corner' ? 18 : 20;
+    $box = imagettfbbox($size, 0, FONT_BOLD, $text);
+    $textW = abs($box[2] - $box[0]); $textH = abs($box[1] - $box[7]);
+    if ($position === 'top') { $x = 62; $y = 58 + $textH; }
+    elseif ($position === 'bottom') { $x = 1280 - $textW - 62; $y = 720 - 48; }
+    else { $x = (1280 - $textW) / 2; $y = 720 - 48; }
+    if ($style === 'bottom') { $x = (1280 - $textW) / 2; $y = 720 - 38; }
+    imagettftext($im, $size, 0, (int)$x, (int)$y, $color, FONT_BOLD, $text);
 }
 
 function createPoster($data, $outputPath) {
@@ -65,7 +132,7 @@ function createPoster($data, $outputPath) {
 
     switch ($template) {
         case 'dark':
-            pCover($im,$source,0,0,$W,$H,0.5);
+            pCoverSmart($im,$source,0,0,$W,$H,0.5);
             pGradient($im,0,0,$W,$H,array(5,8,18),array(5,8,18),true);
             // left-to-right dark overlay
             for($x=0;$x<850;$x+=2){$a=(int)(8+($x/850)*75);$c=imagecolorallocatealpha($im,4,7,15,min(115,$a));imageline($im,$x,0,$x,720,$c);}
@@ -80,7 +147,7 @@ function createPoster($data, $outputPath) {
             break;
 
         case 'cyber':
-            pCover($im,$source,0,0,$W,$H,0.58);
+            pCoverSmart($im,$source,0,0,$W,$H,0.58);
             imagefilledrectangle($im,0,0,1280,720,imagecolorallocatealpha($im,5,5,20,38));
             $cyan=pColor($im,0,245,255); $pink=pColor($im,255,40,170); $dark=imagecolorallocatealpha($im,4,8,28,18);
             imagefilledpolygon($im,array(0,0,550,0,410,720,0,720),4,$dark);
@@ -94,7 +161,7 @@ function createPoster($data, $outputPath) {
             break;
 
         case 'manga':
-            pCover($im,$source,330,0,950,720,0.5);
+            pCoverSmart($im,$source,330,0,950,720,0.5);
             imagefilledrectangle($im,0,0,1280,720,imagecolorallocatealpha($im,255,255,255,24));
             $red=pColor($im,220,25,45); $ink=pColor($im,15,15,18);
             imagefilledpolygon($im,array(0,0,510,0,390,720,0,720),4,$white);
@@ -109,7 +176,7 @@ function createPoster($data, $outputPath) {
             break;
 
         case 'fantasy':
-            pCover($im,$source,0,0,$W,$H,0.5);
+            pCoverSmart($im,$source,0,0,$W,$H,0.5);
             for($y=0;$y<720;$y+=3){$c=imagecolorallocatealpha($im,10,7,25,70);imageline($im,0,$y,1280,$y,$c);}
             $gold=pColor($im,255,216,139); $cream=pColor($im,255,246,224);
             pFrame($im,$gold,3,30);
@@ -123,7 +190,7 @@ function createPoster($data, $outputPath) {
 
         case 'minimal':
             $bg=pColor($im,242,240,234); imagefill($im,0,0,$bg);
-            pCover($im,$source,600,0,680,720,0.5);
+            pCoverSmart($im,$source,600,0,680,720,0.5);
             $ink=pColor($im,25,28,32); $accent=pColor($im,180,65,67); $gray=pColor($im,95,95,95);
             imagefilledrectangle($im,0,0,600,720,$bg);
             imagefilledrectangle($im,70,95,145,101,$accent);
@@ -135,7 +202,7 @@ function createPoster($data, $outputPath) {
             break;
 
         case 'vintage':
-            pCover($im,$source,0,0,$W,$H,0.5);
+            pCoverSmart($im,$source,0,0,$W,$H,0.5);
             $overlay=imagecolorallocatealpha($im,45,25,10,48); imagefilledrectangle($im,0,0,1280,720,$overlay);
             $cream=pColor($im,245,224,180); $rust=pColor($im,145,55,35);
             imagefilledrectangle($im,45,40,1235,680,imagecolorallocatealpha($im,30,18,12,48));
@@ -150,7 +217,7 @@ function createPoster($data, $outputPath) {
             break;
 
         case 'action':
-            pCover($im,$source,0,0,$W,$H,0.5);
+            pCoverSmart($im,$source,0,0,$W,$H,0.5);
             $red=pColor($im,240,35,48); $white=pColor($im,255,255,255); $dark=imagecolorallocatealpha($im,5,5,8,48);
             imagefilledpolygon($im,array(0,0,720,0,500,720,0,720),4,$dark);
             imagefilledpolygon($im,array(0,585,750,450,700,720,0,720),4,$red);
@@ -163,7 +230,7 @@ function createPoster($data, $outputPath) {
 
         case 'magazine':
             $bg=pColor($im,247,246,242); imagefill($im,0,0,$bg);
-            pCover($im,$source,500,100,780,620,0.5);
+            pCoverSmart($im,$source,500,100,780,620,0.5);
             $ink=pColor($im,22,24,30); $orange=pColor($im,240,85,35); $gray=pColor($im,80,80,80);
             imagefilledrectangle($im,0,0,1280,100,$ink);
             pText($im,'HIKARI',42,72,48,$white,true,350,1);
@@ -176,9 +243,60 @@ function createPoster($data, $outputPath) {
             pText($im,$year.'  /  '.strtoupper($genres),62,655,13,$ink,true,390,1);
             break;
 
+        case 'cinematic':
+            pCoverSmart($im,$source,520,0,760,720,0.5);
+            $charcoal=pColor($im,12,15,20); $gold=pColor($im,211,174,102); $smoke=pColor($im,194,201,210);
+            imagefilledpolygon($im,array(0,0,620,0,470,720,0,720),4,$charcoal);
+            imageline($im,605,30,485,690,$gold);
+            pText($im,'DARKMORA  /  CINEMA',52,76,16,$gold,true,430,1);
+            pText($im,$title,52,250,60,$white,true,440,3);
+            if($subtitle) pText($im,$subtitle,55,390,24,$gold,false,430,2);
+            pText($im,$desc,55,490,17,$smoke,false,420,4);
+            pText($im,strtoupper($genres).'  •  '.$year,55,650,14,$gold,true,430,1);
+            break;
+
+        case 'editorial':
+            $paper=pColor($im,238,232,220); imagefill($im,0,0,$paper);
+            pCoverSmart($im,$source,700,62,530,596,0.5);
+            $ink=pColor($im,26,28,31); $red=pColor($im,177,55,46); $gray=pColor($im,92,88,82);
+            pFrame($im,$ink,3,38);
+            pText($im,'THE FRAME',58,72,18,$red,true,420,1);
+            pText($im,$title,58,235,54,$ink,true,530,3);
+            if($subtitle) pText($im,$subtitle,61,390,22,$red,false,520,2);
+            pText($im,$desc,61,470,17,$gray,false,520,4);
+            pText($im,$year.'  /  '.strtoupper($genres),61,630,14,$ink,true,520,1);
+            break;
+
+        case 'aurora':
+            pCoverSmart($im,$source,0,0,$W,$H,0.5);
+            $glass=imagecolorallocatealpha($im,8,18,38,20);
+            imagefilledrectangle($im,0,0,$W,$H,$glass);
+            $cyan=pColor($im,126,228,226); $violet=pColor($im,205,170,255); $cream=pColor($im,255,250,240);
+            for($i=0;$i<4;$i++) imageline($im,760+$i*38,0,620+$i*38,720,imagecolorallocatealpha($im,126,228,226,70));
+            imagefilledrectangle($im,72,62,1208,658,imagecolorallocatealpha($im,7,12,28,66));
+            pFrame($im,$cyan,2,72);
+            pText($im,'NIGHT  /  STORY',110,130,16,$cyan,true,900,1);
+            pText($im,$title,110,330,62,$cream,true,1060,2);
+            if($subtitle) pText($im,$subtitle,114,420,26,$violet,false,980,2);
+            pText($im,$desc,114,520,18,$cream,false,980,3);
+            pText($im,strtoupper($genres).'     •     '.$year,114,620,15,$cyan,true,980,1);
+            break;
+
+        case 'midnight':
+            $night=pColor($im,20,21,33); imagefill($im,0,0,$night);
+            pCoverSmart($im,$source,760,40,470,640,0.5);
+            $pink=pColor($im,244,100,130); $blue=pColor($im,119,178,255); $cream=pColor($im,250,247,242);
+            imagefilledrectangle($im,0,0,680,720,$night);
+            pText($im,'DARKMORA ORIGINAL',58,75,16,$blue,true,520,1);
+            pText($im,$title,58,250,58,$cream,true,560,3);
+            if($subtitle) pText($im,$subtitle,61,390,24,$pink,false,520,2);
+            pText($im,$desc,61,485,17,$cream,false,520,4);
+            pText($im,strtoupper($genres).'  •  '.$year,61,650,14,$pink,true,520,1);
+            break;
+
         default: // HIKARI Classic
             $bg=pColor($im,222,243,250); imagefill($im,0,0,$bg);
-            pCover($im,$source,480,0,800,720,0.5);
+            pCoverSmart($im,$source,480,0,800,720,0.5);
             $panel=pColor($im,225,245,252); imagefilledrectangle($im,0,0,565,719,$panel);
             $navy=pColor($im,24,52,77); $pink=pColor($im,194,76,111); $muted=pColor($im,65,86,103);
             pText($im,'HIKARI CLASSIC',54,62,22,$navy,true,450,1);
@@ -190,6 +308,10 @@ function createPoster($data, $outputPath) {
             pText($im,$desc,60,425,18,$muted,false,440,7);
             if($genres) pText($im,strtoupper($genres),54,675,14,$navy,true,470,1);
             break;
+    }
+
+    if (!empty($data['watermark']) && is_array($data['watermark'])) {
+        pApplyWatermark($im, $data['watermark']);
     }
 
     imagepng($im,$outputPath,6);
