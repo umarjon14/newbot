@@ -14,14 +14,21 @@ try {
         $cb = $update['callback_query'];
         $chatId = $cb['message']['chat']['id'];
         tgRequest('answerCallbackQuery', array('callback_query_id' => $cb['id']));
-        if ($cb['data'] === 'template_classic') {
+        if (strpos($cb['data'], 'template_') === 0) {
             $state = getState($chatId);
             if (!$state || empty($state['image'])) {
                 sendText($chatId, 'Avval rasm yuboring: /start');
             } else {
-                $state['step'] = 'title';
-                setState($chatId, $state);
-                sendText($chatId, 'Posterning asosiy sarlavhasini yuboring.');
+                $template = substr($cb['data'], 9);
+                $allowed = array('classic','dark','cyber','manga','fantasy','minimal','vintage','action','magazine');
+                if (!in_array($template, $allowed, true)) {
+                    sendText($chatId, 'Bu shablon topilmadi. Qaytadan tanlang.');
+                } else {
+                    $state['template'] = $template;
+                    $state['step'] = 'title';
+                    setState($chatId, $state);
+                    sendText($chatId, '✅ Shablon tanlandi. Posterning asosiy sarlavhasini yuboring.');
+                }
             }
         }
         exit('OK');
@@ -35,7 +42,7 @@ try {
 
     if ($text === '/start' || $text === '/cancel') {
         clearState($chatId);
-        sendText($chatId, "🎨 Anime Poster Maker Bot\n\nPoster yaratish uchun anime rasmini yuboring.\nBekor qilish: /cancel");
+        sendText($chatId, "🎨 Anime Poster Maker Bot\n\nPoster yaratish uchun anime rasmini yuboring. 9 ta professional shablondan birini tanlashingiz mumkin.\nBekor qilish: /cancel");
         exit('OK');
     }
 
