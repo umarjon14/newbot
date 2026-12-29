@@ -68,6 +68,61 @@ function clearState($chatId) {
     saveStates($states);
 }
 
+function loadWatermarks() {
+    if (!file_exists(WATERMARK_FILE)) return array();
+    $raw = file_get_contents(WATERMARK_FILE);
+    $data = json_decode($raw, true);
+    return is_array($data) ? $data : array();
+}
+
+function saveWatermarks($settings) {
+    file_put_contents(WATERMARK_FILE, json_encode($settings, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), LOCK_EX);
+}
+
+function getWatermarkSettings($chatId) {
+    $settings = loadWatermarks();
+    $defaults = array(
+        'enabled' => false,
+        'text' => 'DARKMORA',
+        'style' => 'diagonal',
+        'position' => 'center',
+        'opacity' => 28
+    );
+    $saved = isset($settings[(string)$chatId]) && is_array($settings[(string)$chatId])
+        ? $settings[(string)$chatId]
+        : array();
+    return array_merge($defaults, $saved);
+}
+
+function setWatermarkSettings($chatId, $values) {
+    $settings = loadWatermarks();
+    $settings[(string)$chatId] = array_merge(getWatermarkSettings($chatId), $values);
+    saveWatermarks($settings);
+}
+
+function getWatermarkKeyboard($chatId) {
+    $s = getWatermarkSettings($chatId);
+    $status = $s['enabled'] ? '✅ Yoniq' : '⭕️ O‘chiq';
+    $style = $s['style'] === 'diagonal' ? 'Diagonal' : ($s['style'] === 'corner' ? 'Burchak' : 'Past');
+    $position = ucfirst($s['position']);
+    return array(
+        'inline_keyboard' => array(
+            array(
+                array('text' => 'Suv belgisi: ' . $status, 'callback_data' => 'wm_toggle'),
+                array('text' => 'Matn', 'callback_data' => 'wm_text')
+            ),
+            array(
+                array('text' => 'Stil: ' . $style, 'callback_data' => 'wm_style'),
+                array('text' => 'Joylashuv: ' . $position, 'callback_data' => 'wm_position')
+            ),
+            array(
+                array('text' => 'Shaffoflik: ' . (int)$s['opacity'] . '%', 'callback_data' => 'wm_opacity'),
+                array('text' => '✅ Tayyor', 'callback_data' => 'wm_done')
+            )
+        )
+    );
+}
+
 function downloadTelegramPhoto($fileId, $destination) {
     $file = tgRequest('getFile', array('file_id' => $fileId));
     if (empty($file['file_path'])) throw new Exception('Telegram fayl manzili topilmadi.');
